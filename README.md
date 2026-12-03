@@ -11,10 +11,7 @@
 В терминале из папки проекта выполни:
 
 ```bash
-python3 -m venv .venv
-.venv/bin/python -m pip install mediapipe==1.3.0
-mkdir -p models
-curl -fL 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task' -o models/hand_landmarker.task
+bash setup.sh
 .venv/bin/python camera_hand.py
 ```
 
@@ -34,3 +31,4 @@ curl -fL 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_l
 - [v2](reports/v2.md) — Распознаём ладонь, кулак и V по углам пальцев.
 - [v3](reports/v3.md) — Подтверждаем новый жест по трём кадрам подряд.
 - [v4](reports/v4.md) — Проверяем распознавание на размеченных записях.
+- [v5](reports/v5.md) — Настраиваем окружение и скачиваем модель одним скриптом.
