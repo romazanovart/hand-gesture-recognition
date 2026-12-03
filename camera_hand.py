@@ -61,6 +61,26 @@ def stabilize(gesture, recent, previous):
     return previous
 
 
+def create_detector():
+    vision = mp.tasks.vision
+    options = vision.HandLandmarkerOptions(
+        base_options=mp.tasks.BaseOptions(model_asset_path="models/hand_landmarker.task"),
+        running_mode=vision.RunningMode.VIDEO,
+        num_hands=1,
+    )
+
+    return vision.HandLandmarker.create_from_options(options)
+
+
+def read_gesture(detector, frame, timestamp_ms):
+    rgb_frame = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+    image = mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb_frame)
+    result = detector.detect_for_video(image, timestamp_ms)
+    if result.hand_world_landmarks:
+        return recognize_gesture(result.hand_world_landmarks[0]), result.hand_landmarks[0]
+    return "Руки нет", []
+
+
 def draw_gesture(frame, gesture, points):
     if points:
         height, width = frame.shape[:2]
@@ -78,14 +98,7 @@ def draw_gesture(frame, gesture, points):
 
 
 def main():
-    vision = mp.tasks.vision
-    options = vision.HandLandmarkerOptions(
-        base_options=mp.tasks.BaseOptions(model_asset_path="models/hand_landmarker.task"),
-        running_mode=vision.RunningMode.VIDEO,
-        num_hands=1,
-    )
-
-    with vision.HandLandmarker.create_from_options(options) as detector:
+    with create_detector() as detector:
         camera = cv2.VideoCapture(0)
         last_gesture = "Руки нет"
         recent = deque(maxlen=3)
@@ -94,21 +107,12 @@ def main():
             if not ok:
                 break
 
-            rgb_frame = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
-            image = mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb_frame)
-            timestamp_ms = monotonic_ns() // 1_000_000
-            result = detector.detect_for_video(image, timestamp_ms)
-
-            if result.hand_world_landmarks:
-                gesture = recognize_gesture(result.hand_world_landmarks[0])
-            else:
-                gesture = "Руки нет"
+            gesture, points = read_gesture(detector, frame, monotonic_ns() // 1_000_000)
             gesture = stabilize(gesture, recent, last_gesture)
             if gesture != last_gesture:
                 print(gesture, flush=True)
                 last_gesture = gesture
 
-            points = result.hand_landmarks[0] if result.hand_landmarks else []
             draw_gesture(frame, gesture, points)
             cv2.imshow("Camera", frame)
             key = cv2.waitKey(1) & 0xFF

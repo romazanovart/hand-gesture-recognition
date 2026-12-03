@@ -33,3 +33,4 @@ curl -fL 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_l
 
 - [v2](reports/v2.md) — Распознаём ладонь, кулак и V по углам пальцев.
 - [v3](reports/v3.md) — Подтверждаем новый жест по трём кадрам подряд.
+- [v4](reports/v4.md) — Проверяем распознавание на размеченных записях.
