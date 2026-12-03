@@ -1,3 +1,4 @@
+from collections import deque
 from math import cos, dist, radians
 from time import monotonic_ns
 
@@ -49,6 +50,17 @@ def recognize_gesture(landmarks):
     return "Неизвестный жест"
 
 
+def stabilize(gesture, recent, previous):
+    if gesture == "Руки нет":
+        recent.clear()
+        return gesture
+
+    recent.append(gesture)
+    if len(recent) == 3 and all(item == gesture for item in recent):
+        return gesture
+    return previous
+
+
 def draw_gesture(frame, gesture, points):
     if points:
         height, width = frame.shape[:2]
@@ -75,7 +87,8 @@ def main():
 
     with vision.HandLandmarker.create_from_options(options) as detector:
         camera = cv2.VideoCapture(0)
-        last_gesture = None
+        last_gesture = "Руки нет"
+        recent = deque(maxlen=3)
         while True:
             ok, frame = camera.read()
             if not ok:
@@ -90,6 +103,7 @@ def main():
                 gesture = recognize_gesture(result.hand_world_landmarks[0])
             else:
                 gesture = "Руки нет"
+            gesture = stabilize(gesture, recent, last_gesture)
             if gesture != last_gesture:
                 print(gesture, flush=True)
                 last_gesture = gesture

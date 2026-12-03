@@ -32,3 +32,4 @@ curl -fL 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_l
 [Как определяем точки и жесты](THEORY.md)
 
 - [v2](reports/v2.md) — Распознаём ладонь, кулак и V по углам пальцев.
+- [v3](reports/v3.md) — Подтверждаем новый жест по трём кадрам подряд.
