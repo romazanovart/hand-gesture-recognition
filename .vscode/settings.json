@@ -1,0 +1,9 @@
+{
+    "python.defaultInterpreterPath": "${workspaceFolder}/.venv",
+    "chat.disableAIFeatures": true,
+    "editor.inlineSuggest.enabled": false,
+    "terminal.integrated.env.linux": {
+        "PYTHONPATH": null,
+        "PYTHONHOME": null
+    }
+}
