@@ -1,65 +1,106 @@
-from pathlib import Path
+from math import cos, dist, radians
 from time import monotonic_ns
 
 import cv2
 import mediapipe as mp
 
 
-MODEL_PATH = Path(__file__).resolve().parent / "models" / "hand_landmarker.task"
-FINGERTIPS = (4, 8, 12, 16, 20)
-PALM_POINTS = (0, 5, 9, 13, 17)
+FINGERS = ((5, 6, 8), (9, 10, 12), (13, 14, 16), (17, 18, 20))
+STRAIGHT_LIMIT = cos(radians(145))
+BENT_LIMIT = cos(radians(125))
+DISPLAY_NAMES = {
+    "Ладонь": "PALM",
+    "Кулак": "FIST",
+    "V": "V",
+    "Неизвестный жест": "UNKNOWN",
+    "Руки нет": "NO HAND",
+}
+
+
+def recognize_gesture(landmarks):
+    points = [(point.x, point.y, point.z) for point in landmarks]
+    straight = []
+
+    for base, joint, tip in FINGERS:
+        a = dist(points[base], points[joint])
+        b = dist(points[joint], points[tip])
+        c = dist(points[base], points[tip])
+        if a == 0 or b == 0:
+            return "Неизвестный жест"
+
+        # По трём расстояниям считаем косинус угла в суставе пальца.
+        angle_cos = (a * a + b * b - c * c) / (2 * a * b)
+        if angle_cos <= STRAIGHT_LIMIT:
+            straight.append(True)
+        elif angle_cos >= BENT_LIMIT:
+            straight.append(False)
+        else:
+            return "Неизвестный жест"
+
+    if all(straight):
+        return "Ладонь"
+    if not any(straight):
+        return "Кулак"
+    if straight == [True, True, False, False]:
+        tip_gap = dist(points[8], points[12])
+        base_gap = dist(points[5], points[9])
+        if tip_gap > 1.15 * base_gap:
+            return "V"
+    return "Неизвестный жест"
+
+
+def draw_gesture(frame, gesture, points):
+    if points:
+        height, width = frame.shape[:2]
+        for index in (4, 8, 12, 16, 20):
+            center = (int(points[index].x * width), int(points[index].y * height))
+            cv2.circle(frame, center, 6, (0, 255, 0), -1)
+
+        palm = (0, 5, 9, 13, 17)
+        x = sum(points[index].x for index in palm) / len(palm)
+        y = sum(points[index].y for index in palm) / len(palm)
+        cv2.circle(frame, (int(x * width), int(y * height)), 8, (0, 165, 255), -1)
+
+    cv2.putText(frame, DISPLAY_NAMES[gesture], (12, 32),
+                cv2.FONT_HERSHEY_SIMPLEX, 0.9, (60, 255, 60), 2)
 
 
 def main():
-    if not MODEL_PATH.is_file():
-        raise SystemExit(f"Не найден файл модели: {MODEL_PATH}")
-
     vision = mp.tasks.vision
     options = vision.HandLandmarkerOptions(
-        base_options=mp.tasks.BaseOptions(model_asset_path=str(MODEL_PATH)),
+        base_options=mp.tasks.BaseOptions(model_asset_path="models/hand_landmarker.task"),
         running_mode=vision.RunningMode.VIDEO,
         num_hands=1,
     )
 
-    camera = cv2.VideoCapture(0)
-    if not camera.isOpened():
-        camera.release()
-        raise SystemExit("Не удалось открыть камеру 0")
+    with vision.HandLandmarker.create_from_options(options) as detector:
+        camera = cv2.VideoCapture(0)
+        last_gesture = None
+        while True:
+            ok, frame = camera.read()
+            if not ok:
+                break
 
-    try:
-        with vision.HandLandmarker.create_from_options(options) as detector:
-            while True:
-                ok, frame = camera.read()
-                if not ok:
-                    print("Камера перестала отдавать кадры")
-                    break
+            rgb_frame = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+            image = mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb_frame)
+            timestamp_ms = monotonic_ns() // 1_000_000
+            result = detector.detect_for_video(image, timestamp_ms)
 
-                rgb_frame = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
-                image = mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb_frame)
-                timestamp_ms = monotonic_ns() // 1_000_000
-                result = detector.detect_for_video(image, timestamp_ms)
+            if result.hand_world_landmarks:
+                gesture = recognize_gesture(result.hand_world_landmarks[0])
+            else:
+                gesture = "Руки нет"
+            if gesture != last_gesture:
+                print(gesture, flush=True)
+                last_gesture = gesture
 
-                if result.hand_landmarks:
-                    hand = result.hand_landmarks[0]
-                    height, width = frame.shape[:2]
+            points = result.hand_landmarks[0] if result.hand_landmarks else []
+            draw_gesture(frame, gesture, points)
+            cv2.imshow("Camera", frame)
+            key = cv2.waitKey(1) & 0xFF
+            if key in (ord("q"), 27):
+                break
 
-                    for index in FINGERTIPS:
-                        point = hand[index]
-                        x = int(point.x * width)
-                        y = int(point.y * height)
-                        cv2.circle(frame, (x, y), 6, (0, 255, 0), -1)
-
-                    # Берём среднее по запястью и основаниям пальцев.
-                    palm_x = sum(hand[index].x for index in PALM_POINTS) / len(PALM_POINTS)
-                    palm_y = sum(hand[index].y for index in PALM_POINTS) / len(PALM_POINTS)
-                    center = (int(palm_x * width), int(palm_y * height))
-                    cv2.circle(frame, center, 8, (0, 165, 255), -1)
-
-                cv2.imshow("Hand points (Q to quit)", frame)
-                key = cv2.waitKey(1) & 0xFF
-                if key in (ord("q"), 27):
-                    break
-    finally:
         camera.release()
         cv2.destroyAllWindows()
 
